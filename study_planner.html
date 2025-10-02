@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Smart Study Planner</title>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b1220; --accent:#60a5fa; --muted:#9aa7bf; --glass: rgba(255,255,255,0.03);
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,#071024 0%, #0c1630 100%);color:#e6eef8}
+    .app{max-width:1100px;margin:28px auto;padding:24px;}
+    header{display:flex;gap:16px;align-items:center;justify-content:space-between}
+    h1{font-size:20px;margin:0}
+    .controls{display:flex;gap:8px;align-items:center}
+    button{background:var(--accent);color:#04203a;border:none;padding:8px 12px;border-radius:10px;cursor:pointer;font-weight:600}
+    .btn-ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted)}
+    main{display:grid;grid-template-columns:360px 1fr;gap:18px;margin-top:18px}
+
+    .left{background:var(--card);padding:14px;border-radius:14px;box-shadow:0 6px 18px rgba(2,6,23,0.6)}
+    label{display:block;font-size:13px;color:var(--muted);margin-top:10px}
+    input[type=text],input[type=datetime-local],select,textarea{width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:var(--glass);color:inherit}
+    textarea{min-height:86px;resize:vertical}
+    .field-row{display:flex;gap:8px}
+    .field-row> *{flex:1}
+    .small{font-size:12px;padding:6px;border-radius:8px}
+
+    .right{display:flex;flex-direction:column;gap:14px}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:12px;border-radius:12px}
+    .searchbar{display:flex;gap:8px;align-items:center}
+    .searchbar input{flex:1}
+    .task-list{display:flex;flex-direction:column;gap:8px;max-height:56vh;overflow:auto;padding-right:6px}
+    .task{display:flex;gap:12px;align-items:flex-start;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.02)}
+    .task .meta{flex:1}
+    .task h3{margin:0;font-size:15px}
+    .task p{margin:6px 0 0 0;color:var(--muted);font-size:13px}
+    .pill{display:inline-block;padding:4px 8px;border-radius:999px;font-size:12px;background:rgba(255,255,255,0.03)}
+    .actions{display:flex;gap:6px}
+    .complete{background:linear-gradient(90deg,#2dd4bf,#60a5fa);color:#04203a;border:none;padding:6px 8px;border-radius:8px}
+
+    .timeline{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}
+    .day{padding:10px;border-radius:8px;border:1px dashed rgba(255,255,255,0.03);min-height:70px}
+    .day h4{margin:0;font-size:13px}
+
+    footer{margin-top:12px;color:var(--muted);font-size:13px}
+
+  
+    @media (max-width:900px){main{grid-template-columns:1fr;}.left{order:2}.right{order:1}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>Smart Study Planner</h1>
+        <div style="color:var(--muted);font-size:13px;margin-top:6px">Create tasks, set reminders, timeline & progress — saved in your browser.</div>
+      </div>
+      <div class="controls">
+        <button id="exportBtn" class="btn-ghost">Export JSON</button>
+        <button id="importBtn" class="btn-ghost">Import JSON</button>
+        <button id="clearBtn" class="btn-ghost">Clear All</button>
+        <button id="notifyRequest">Enable Reminders</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="left card">
+        <form id="taskForm">
+          <label for="title">Title *</label>
+          <input id="title" required type="text" placeholder="e.g. Revise Algorithms" />
+
+          <label for="subject">Subject / Tag</label>
+          <input id="subject" type="text" placeholder="e.g. CS, Maths, Physics" />
+
+          <div class="field-row">
+            <div>
+              <label for="due">Due / Start</label>
+              <input id="due" type="datetime-local" />
+            </div>
+            <div>
+              <label for="duration">Duration (mins)</label>
+              <input id="duration" type="number" min="1" placeholder="45" />
+            </div>
+          </div>
+
+          <label for="priority">Priority</label>
+          <select id="priority">
+            <option value="low">Low</option>
+            <option value="medium" selected>Medium</option>
+            <option value="high">High</option>
+          </select>
+
+          <label for="notes">Notes</label>
+          <textarea id="notes" placeholder="Add short notes or checklist items"></textarea>
+
+          <div style="display:flex;gap:8px;margin-top:10px">
+            <button id="saveBtn">Add Task</button>
+            <button id="resetBtn" type="button" class="btn-ghost">Reset</button>
+            <button id="addQuick" type="button" class="btn-ghost">Quick: +30min</button>
+          </div>
+        </form>
+
+        <div style="margin-top:14px">
+          <label>Filters</label>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <select id="filterPriority" class="small">
+              <option value="all">All Priorities</option>
+              <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+            </select>
+            <select id="filterStatus" class="small">
+              <option value="all">All Status</option>
+              <option value="pending">Pending</option>
+              <option value="done">Done</option>
+            </select>
+          </div>
+
+          <label style="margin-top:10px">Search</label>
+          <input id="filterText" type="text" placeholder="search title, subject or notes" />
+        </div>
+      </section>
+
+      <section class="right">
+        <div class="card searchbar">
+          <input id="searchQuick" type="text" placeholder="Quick search tasks..." />
+          <div style="display:flex;gap:8px">
+            <button id="sortBtn" class="btn-ghost">Sort by Due</button>
+            <button id="viewProgress" class="btn-ghost">View Progress</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <strong>Upcoming Tasks</strong>
+          <div id="taskList" class="task-list" aria-live="polite"></div>
+        </div>
+
+        <div class="card">
+          <strong>Timeline (Next 7 days)</strong>
+          <div id="timeline" class="timeline" style="margin-top:8px"></div>
+        </div>
+
+        <div class="card" id="progressCard" style="display:none">
+          <strong>Progress</strong>
+          <div style="margin-top:10px">Completed: <span id="completedCount">0</span> / <span id="totalCount">0</span></div>
+          <canvas id="progressCanvas" width="600" height="80" style="width:100%;max-width:600px;margin-top:10px"></canvas>
+        </div>
+
+      </section>
+    </main>
+
+    <footer>Works fully offline. Tasks stored in browser <code>localStorage</code>. Reminders use the Notification API (permission required) and in-page timers.</footer>
+  </div>
+
+  <input id="fileInput" type="file" accept="application/json" style="display:none" />
+
+  <script>
+
+    const $ = sel => document.querySelector(sel);
+    const $$ = sel => Array.from(document.querySelectorAll(sel));
+    const LS_KEY = 'smart_study_tasks_v1';
+
+    function uid(){return Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8)}
+    function parseDateLocal(s){ return s ? new Date(s) : null }
+    function fmtLocal(dt){ if(!dt) return '—'; const d=new Date(dt); return d.toLocaleString(); }
+
+    let tasks = []; // {id,title,subject,notes,due,priority,duration,status,created}
+    let timers = {}; // id -> timeout IDs
+
+    function load(){
+      try{
+        const raw = localStorage.getItem(LS_KEY);
+        tasks = raw ? JSON.parse(raw) : [];
+      }catch(e){tasks=[]}
+      tasks = tasks.map(t => ({...t}));
+    }
+    function save(){ localStorage.setItem(LS_KEY, JSON.stringify(tasks)); }
+
+
+    function renderList(){
+      const list = $('#taskList'); list.innerHTML='';
+      const now = Date.now();
+      const filterP = $('#filterPriority').value;
+      const filterS = $('#filterStatus').value;
+      const txt = $('#filterText').value.toLowerCase();
+      const searchQuick = $('#searchQuick').value.toLowerCase();
+
+      const visible = tasks
+        .filter(t=>{
+          if(filterP!=='all' && t.priority!==filterP) return false;
+          if(filterS!=='all' && ((t.status||'pending')!==filterS)) return false;
+          if(txt && !((t.title||'').toLowerCase().includes(txt) || (t.subject||'').toLowerCase().includes(txt) || (t.notes||'').toLowerCase().includes(txt))) return false;
+          if(searchQuick && !((t.title||'').toLowerCase().includes(searchQuick) || (t.subject||'').toLowerCase().includes(searchQuick))) return false;
+          return true;
+        })
+        .sort((a,b)=>{
+          const da = a.due ? new Date(a.due).getTime() : Infinity;
+          const db = b.due ? new Date(b.due).getTime() : Infinity;
+          return da-db;
+        });
+
+      if(visible.length===0){ list.innerHTML = '<div style="color:var(--muted);padding:12px">No tasks — add one from the left panel.</div>'; }
+      for(const t of visible){
+        const el = document.createElement('div'); el.className='task';
+        const done = (t.status||'pending')==='done';
+        el.innerHTML = `
+          <div style="width:8px;margin-top:6px"> <div style="width:8px;height:8px;border-radius:6px;background:${done? '#34d399':'#60a5fa'}"></div></div>
+          <div class="meta">
+            <h3>${escapeHtml(t.title)} <span style="margin-left:8px;font-size:12px;color:var(--muted)">${t.subject? ('• '+escapeHtml(t.subject)): ''}</span></h3>
+            <div style="margin-top:6px"><span class="pill">${t.priority}</span> <span class="pill">${t.duration? t.duration+' mins':''}</span> <span class="pill">Due: ${t.due ? fmtLocal(t.due) : '—'}</span></div>
+            <p>${escapeHtml(t.notes || '').slice(0,200)}</p>
+          </div>
+          <div class="actions">
+            <button data-id="${t.id}" class="complete">${done? 'Undo':'Done'}</button>
+            <button data-id="${t.id}" class="btn-ghost edit">Edit</button>
+            <button data-id="${t.id}" class="btn-ghost del">Delete</button>
+          </div>
+        `;
+        list.appendChild(el);
+      }
+
+      $$('.complete').forEach(b=>b.onclick = ()=>toggleDone(b.dataset.id));
+      $$('.edit').forEach(b=>b.onclick = ()=>populateForm(b.dataset.id));
+      $$('.del').forEach(b=>b.onclick = ()=>deleteTask(b.dataset.id));
+    }
+
+    function renderTimeline(){
+      const root = $('#timeline'); root.innerHTML='';
+      const start = startOfDay(new Date());
+      for(let i=0;i<7;i++){
+        const day = new Date(start.getTime()+i*24*60*60*1000);
+        const slot = document.createElement('div'); slot.className='day';
+        slot.innerHTML = `<h4>${day.toDateString()}</h4>`;
+        const dayTasks = tasks.filter(t=>t.due && sameDay(new Date(t.due), day)).sort((a,b)=> new Date(a.due)-new Date(b.due));
+        for(const t of dayTasks){
+          const tEl = document.createElement('div');
+          tEl.style.marginTop='8px';
+          tEl.innerHTML = `<div style="font-weight:600">${escapeHtml(t.title)}</div><div style="font-size:12px;color:var(--muted)">${new Date(t.due).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})} • ${t.priority}</div>`;
+          slot.appendChild(tEl);
+        }
+        root.appendChild(slot);
+      }
+    }
+
+    function updateProgress(show=true){
+      const total = tasks.length;
+      const done = tasks.filter(t=> (t.status||'pending')==='done').length;
+      $('#completedCount').textContent = done;
+      $('#totalCount').textContent = total;
+      if(total===0){ $('#progressCard').style.display='none'; return; }
+      $('#progressCard').style.display = show? 'block' : 'none';
+      const canvas = $('#progressCanvas'); const ctx = canvas.getContext('2d');
+      const pct = Math.round((done/total)*100);
+
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+
+      ctx.fillStyle = '#111827'; ctx.fillRect(10,30,canvas.width-20,24);
+   
+      ctx.fillStyle = '#60a5fa'; ctx.fillRect(10,30,(canvas.width-20)*(pct/100),24);
+      ctx.fillStyle = '#e6eef8'; ctx.font='16px sans-serif'; ctx.fillText(pct+'% completed',12,22);
+    }
+
+    function addTask(obj){
+      const t = {id: uid(), title: obj.title||'Untitled', subject: obj.subject||'', notes: obj.notes||'', due: obj.due||null, duration: obj.duration||null, priority: obj.priority||'medium', status: 'pending', created: new Date().toISOString()};
+      tasks.push(t); save(); scheduleReminder(t); renderAll(); return t;
+    }
+    function updateTask(id, data){
+      const i = tasks.findIndex(x=>x.id===id); if(i===-1) return null; tasks[i] = {...tasks[i], ...data}; save(); rescheduleReminder(tasks[i]); renderAll(); return tasks[i];
+    }
+    function deleteTask(id){ if(!confirm('Delete this task?')) return; tasks = tasks.filter(t=>t.id!==id); cancelReminder(id); save(); renderAll(); }
+    function toggleDone(id){ const t = tasks.find(x=>x.id===id); if(!t) return; t.status = (t.status||'pending')==='done' ? 'pending' : 'done'; save(); renderAll(); }
+
+    let editingId = null;
+    $('#taskForm').addEventListener('submit', e=>{ e.preventDefault(); const data = { title: $('#title').value.trim(), subject: $('#subject').value.trim(), notes: $('#notes').value.trim(), due: $('#due').value || null, duration: $('#duration').value ? Number($('#duration').value) : null, priority: $('#priority').value };
+      if(!data.title){ alert('Please provide a title'); return; }
+      if(editingId){ updateTask(editingId, data); editingId=null; $('#saveBtn').textContent='Add Task'; } else { addTask(data); }
+      $('#taskForm').reset();
+    });
+    $('#resetBtn').onclick = ()=>{ editingId=null; $('#saveBtn').textContent='Add Task'; $('#taskForm').reset(); }
+    $('#addQuick').onclick = ()=>{
+      const title = prompt('Quick task title'); if(!title) return; const t = addTask({title, due: new Date(Date.now()+30*60000).toISOString(), priority:'low', duration:30}); alert('Quick task added for '+fmtLocal(t.due));
+    }
+
+    function populateForm(id){ const t = tasks.find(x=>x.id===id); if(!t) return; editingId = id; $('#title').value=t.title; $('#subject').value=t.subject; $('#notes').value=t.notes; $('#due').value = t.due? toLocalInput(new Date(t.due)) : ''; $('#duration').value = t.duration || ''; $('#priority').value = t.priority || 'medium'; $('#saveBtn').textContent='Save'; window.scrollTo({top:0,behavior:'smooth'});
+    }
+
+    $('#filterPriority').addEventListener('change', renderList);
+    $('#filterStatus').addEventListener('change', renderList);
+    $('#filterText').addEventListener('input', debounce(renderList, 250));
+    $('#searchQuick').addEventListener('input', debounce(renderList, 150));
+
+    $('#sortBtn').onclick = ()=>{ tasks.sort((a,b)=> new Date(a.due||Infinity)-new Date(b.due||Infinity)); save(); renderAll(); }
+    $('#viewProgress').onclick = ()=>{ updateProgress(true); }
+
+    $('#exportBtn').onclick = ()=>{ const blob = new Blob([JSON.stringify(tasks, null, 2)], {type:'application/json'}); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href=url; a.download = 'study-planner-tasks.json'; a.click(); URL.revokeObjectURL(url); }
+    $('#importBtn').onclick = ()=>{ $('#fileInput').click(); }
+    $('#fileInput').addEventListener('change', e=>{
+      const f = e.target.files[0]; if(!f) return; const reader = new FileReader(); reader.onload = ()=>{ try{ const imported = JSON.parse(reader.result); if(!Array.isArray(imported)) throw new Error('Invalid file'); // merge with confirmation
+          if(confirm('Import will append tasks from file. Continue?')){ for(const it of imported){ if(it.title) tasks.push({...it, id: uid()}); } save(); renderAll(); alert('Import complete'); }
+        }catch(err){ alert('Invalid JSON file'); }}; reader.readAsText(f);
+    });
+
+    $('#clearBtn').onclick = ()=>{ if(!confirm('Clear ALL tasks? This cannot be undone.')) return; tasks=[]; save(); cancelAllReminders(); renderAll(); }
+
+    async function requestNotifications(){ if(!('Notification' in window)){ alert('Notifications not supported in this browser'); return; } if(Notification.permission==='granted') return; const p = await Notification.requestPermission(); if(p==='granted'){ alert('Notifications enabled — reminders will show when the page is open or when permission allows.'); } else { alert('Notifications blocked. You can still see in-page reminders while page is open.'); } }
+    $('#notifyRequest').onclick = requestNotifications;
+
+    function scheduleReminder(task){ cancelReminder(task.id);
+      if(!task.due) return; const due = new Date(task.due).getTime(); const now = Date.now(); const diff = due - now;
+      if(diff<=0) return; // don't schedule past
+      // schedule a timeout (max safe ~24.8 days?) use setTimeout if diff < 2147483647
+      const maxDelay = 2147483647;
+      if(diff > maxDelay){ // schedule at nearest chunk and re-evaluate later
+        timers[task.id] = setTimeout(()=> scheduleReminder(task), maxDelay);
+      } else {
+        timers[task.id] = setTimeout(()=> showReminder(task), diff);
+      }
+    }
+    function rescheduleReminder(task){ cancelReminder(task.id); scheduleReminder(task); }
+    function cancelReminder(id){ if(timers[id]){ clearTimeout(timers[id]); delete timers[id]; } }
+    function cancelAllReminders(){ Object.keys(timers).forEach(id=>{ clearTimeout(timers[id]); delete timers[id]; }); }
+
+    function showReminder(task){ // visual + Notification
+      if((task.status||'pending')==='done') return; // don't remind completed
+      // in page visual
+      alert('Reminder: '+task.title + (task.due ? ' at '+fmtLocal(task.due) : ''));
+      // desktop notification
+      if('Notification' in window && Notification.permission==='granted'){
+        const n = new Notification(task.title, { body: (task.subject? task.subject + ' • ':'') + (task.notes || 'Study task reminder'), tag: task.id });
+        n.onclick = ()=> window.focus();
+      }
+    }
+
+    function rescheduleAll(){ tasks.forEach(t=> scheduleReminder(t)); }
+
+    function startOfDay(d){ const x = new Date(d); x.setHours(0,0,0,0); return x; }
+    function sameDay(a,b){ return a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate(); }
+    function toLocalInput(dt){ // return string for input[type=datetime-local]
+      const pad = n => String(n).padStart(2,'0');
+      const y = dt.getFullYear(); const m = pad(dt.getMonth()+1); const day = pad(dt.getDate()); const hh = pad(dt.getHours()); const mm = pad(dt.getMinutes());
+      return `${y}-${m}-${day}T${hh}:${mm}`;
+    }
+    function debounce(fn, ms=200){ let t; return (...a)=>{ clearTimeout(t); t=setTimeout(()=>fn(...a), ms); } }
+
+    function escapeHtml(str){ return String(str||'').replace(/[&<>"']/g, ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
+
+    function renderAll(){ renderList(); renderTimeline(); updateProgress(false); }
+
+    load(); renderAll(); rescheduleAll();
+
+    window.addEventListener('beforeunload', ()=> save());
+
+    window.addEventListener('keydown', e=>{
+      if(e.key==='/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA'){ e.preventDefault(); $('#searchQuick').focus(); }
+      if((e.ctrlKey||e.metaKey) && e.key==='s'){ e.preventDefault(); $('#saveBtn').click(); }
+    });
+    rescheduleAll();
+
+    document.addEventListener('keydown', e=> document.body.classList.add('kbd'));
+
+    if(tasks.length===0 && !localStorage.getItem(LS_KEY+'_seen')){
+      addTask({title:'Welcome — Try adding a task', subject:'Tutorial', notes:'Create a task, set due date and enable reminders.', due: new Date(Date.now()+1000*60*60).toISOString(), priority:'medium', duration:30});
+      localStorage.setItem(LS_KEY+'_seen','1');
+    }
+
+  </script>
+</body>
+</html>
